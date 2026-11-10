@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <title>NutriTikTok Extractor — Analyse Vidéo & Rééquilibrage Portions</title>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+    <style>
+        :root { --bg-primary: #090e17; --bg-card: #121926; --border: #202b3d; --accent: #0284c7; --text-main: #f8fafc; --text-muted: #94a3b8; }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { font-family: 'Plus Jakarta Sans', sans-serif; background: var(--bg-primary); color: var(--text-main); padding: 24px; }
+        header { border-bottom: 1px solid var(--border); padding-bottom: 16px; margin-bottom: 24px; }
+        h1 { font-size: 20px; font-weight: 800; }
+        .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+        .card { background: var(--bg-card); border: 1px solid var(--border); border-radius: 14px; padding: 20px; }
+        input[type="text"] { width: 100%; padding: 12px; background: #0c1322; border: 1px solid var(--border); border-radius: 8px; color: white; margin: 8px 0 16px 0; }
+        .slider-box { margin: 16px 0; }
+        .btn { background: var(--accent); color: white; border: none; padding: 10px 18px; border-radius: 8px; font-weight: 700; cursor: pointer; }
+        .ing-row { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid rgba(255,255,255,0.06); font-size: 14px; }
+        .macro-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 16px; }
+        .macro-card { background: #0c1322; padding: 10px; border-radius: 8px; border: 1px solid var(--border); text-align: center; }
+        .macro-val { font-size: 18px; font-weight: 800; font-family: 'JetBrains Mono', monospace; color: #38bdf8; }
+    </style>
+</head>
+<body>
+    <header>
+        <h1>NutriTikTok Extractor</h1>
+        <p style="font-size: 13px; color: var(--text-muted);">Extraction IA d'Ingrédients depuis Vidéo TikTok/Reels & Rééquilibrage Dynamique</p>
+    </header>
+
+    <div class="grid">
+        <div class="card">
+            <h2 style="font-size: 16px; margin-bottom: 8px;">Coller un lien vidéo TikTok / Reels</h2>
+            <input type="text" id="urlInput" value="https://www.tiktok.com/@chef/video/728190349281">
+            <button class="btn" onclick="extract()">Analyser la Recette</button>
+
+            <div class="slider-box">
+                <label style="font-size: 13px; font-weight: 700;">Nombre de personnes / convives : <span id="servVal" style="color: #38bdf8;">4</span></label>
+                <input type="range" min="1" max="12" value="4" style="width: 100%; margin-top: 8px;" id="servSlider" oninput="scale(this.value)">
+            </div>
+        </div>
+
+        <div class="card">
+            <h2 style="font-size: 16px; margin-bottom: 4px;" id="recipeTitle">Chargement...</h2>
+            <p style="font-size: 12px; color: var(--text-muted); margin-bottom: 12px;">Ingrédients recalculés & équilibre nutritionnel :</p>
+            <div id="ingList"></div>
+
+            <div class="macro-grid">
+                <div class="macro-card"><div style="font-size: 11px; color: var(--text-muted);">Calories / p.</div><div class="macro-val" id="mKcal">-</div></div>
+                <div class="macro-card"><div style="font-size: 11px; color: var(--text-muted);">Protéines</div><div class="macro-val" id="mProt">-</div></div>
+                <div class="macro-card"><div style="font-size: 11px; color: var(--text-muted);">Glucides</div><div class="macro-val" id="mCarb">-</div></div>
+                <div class="macro-card"><div style="font-size: 11px; color: var(--text-muted);">Lipides</div><div class="macro-val" id="mFat">-</div></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        async function scale(val) {
+            document.getElementById('servVal').innerText = val;
+            const res = await fetch('/api/scale_recipe', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({servings: val})
+            });
+            const d = await res.json();
+            document.getElementById('recipeTitle').innerText = d.title + ' (' + d.servings + ' pers.)';
+            const list = document.getElementById('ingList');
+            list.innerHTML = '';
+            d.ingredients.forEach(i => {
+                const row = document.createElement('div');
+                row.className = 'ing-row';
+                row.innerHTML = `<span>${i.name}</span><strong>${i.amount} ${i.unit}</strong>`;
+                list.appendChild(row);
+            });
+            document.getElementById('mKcal').innerText = d.macros_per_serving.kcal + ' kcal';
+            document.getElementById('mProt').innerText = d.macros_per_serving.protein_g + ' g';
+            document.getElementById('mCarb').innerText = d.macros_per_serving.carbs_g + ' g';
+            document.getElementById('mFat').innerText = d.macros_per_serving.fat_g + ' g';
+        }
+
+        function extract() { scale(document.getElementById('servSlider').value); }
+        window.onload = () => scale(4);
+    </script>
+</body>
+</html>
