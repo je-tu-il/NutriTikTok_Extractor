@@ -2,8 +2,8 @@
 <html lang="fr">
 <head>
     <meta charset="UTF-8">
-    <title>NutriTikTok Extractor — Analyse Vidéo & Rééquilibrage Portions</title>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>NutriTikTok · Portions de la recette</title>
     <style>
         :root { --bg-primary: #090e17; --bg-card: #121926; --border: #202b3d; --accent: #0284c7; --text-main: #f8fafc; --text-muted: #94a3b8; }
         * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -19,24 +19,39 @@
         .macro-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 16px; }
         .macro-card { background: #0c1322; padding: 10px; border-radius: 8px; border: 1px solid var(--border); text-align: center; }
         .macro-val { font-size: 18px; font-weight: 800; font-family: 'JetBrains Mono', monospace; color: #38bdf8; }
-    </style>
+    :root { --bg-primary: #13201b; --bg-card: #1c2b24; --border: #3a5648; --accent: #a8deab; --text-muted: #bbd1bf; }
+body { max-width: 65rem; margin-inline: auto; padding: clamp(1rem, 4vw, 2rem); font-family: system-ui, sans-serif; }
+h1 { font-size: clamp(1.8rem, 5vw, 3rem); letter-spacing: -.04em; }
+header p { margin-top: .375rem; }
+.grid { grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); gap: 1rem; }
+.card { min-width: 0; }
+.btn { min-height: 44px; color: #102c1e; }
+.servings-heading { display: flex; justify-content: space-between; gap: .5rem; }
+.slider-box input { min-height: 32px; accent-color: var(--accent); }
+.macro-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 7rem), 1fr)); }
+.macro-val { font-family: ui-monospace, monospace; font-variant-numeric: tabular-nums; color: #bfefc1; }
+.ing-row { gap: .5rem; }
+.ing-row strong { text-align: right; }
+:where(input,button):focus-visible { outline: 2px solid #b6edbc; outline-offset: 3px; }
+@media (max-width: 700px) { .grid { grid-template-columns: minmax(0, 1fr); } }
+</style>
 </head>
 <body>
     <header>
         <h1>NutriTikTok Extractor</h1>
-        <p style="font-size: 13px; color: var(--text-muted);">Extraction IA d'Ingrédients depuis Vidéo TikTok/Reels & Rééquilibrage Dynamique</p>
+        <p style="color: var(--text-muted);">Ajustez les quantités d’une recette d’exemple.</p>
     </header>
 
     <div class="grid">
         <div class="card">
-            <h2 style="font-size: 16px; margin-bottom: 8px;">Coller un lien vidéo TikTok / Reels</h2>
-            <input type="text" id="urlInput" value="https://www.tiktok.com/@chef/video/728190349281">
-            <button class="btn" onclick="extract()">Analyser la Recette</button>
+            <h2 style="font-size: 1rem">Portions</h2>
 
             <div class="slider-box">
-                <label style="font-size: 13px; font-weight: 700;">Nombre de personnes / convives : <span id="servVal" style="color: #38bdf8;">4</span></label>
-                <input type="range" min="1" max="12" value="4" style="width: 100%; margin-top: 8px;" id="servSlider" oninput="scale(this.value)">
+                <div class="servings-heading"><label for="servSlider">Nombre de personnes</label><output id="servVal" for="servSlider">4</output></div>
+                <input type="range" min="1" max="12" value="4" style="width: 100%; margin-top: 8px;" id="servSlider" oninput="document.getElementById('servVal').textContent = this.value">
             </div>
+            <button type="button" class="btn" id="updateRecipe" onclick="extract()">Mettre à jour les quantités</button>
+            <p id="recipeStatus" role="status" style="margin-top: .75rem; color: var(--text-muted)"></p>
         </div>
 
         <div class="card">
@@ -54,31 +69,46 @@
     </div>
 
     <script>
-        async function scale(val) {
-            document.getElementById('servVal').innerText = val;
-            const res = await fetch('/api/scale_recipe', {
-                method: 'POST',
-                headers: {'Content-Type': 'application/json'},
-                body: JSON.stringify({servings: val})
-            });
-            const d = await res.json();
-            document.getElementById('recipeTitle').innerText = d.title + ' (' + d.servings + ' pers.)';
-            const list = document.getElementById('ingList');
-            list.innerHTML = '';
-            d.ingredients.forEach(i => {
-                const row = document.createElement('div');
-                row.className = 'ing-row';
-                row.innerHTML = `<span>${i.name}</span><strong>${i.amount} ${i.unit}</strong>`;
-                list.appendChild(row);
-            });
-            document.getElementById('mKcal').innerText = d.macros_per_serving.kcal + ' kcal';
-            document.getElementById('mProt').innerText = d.macros_per_serving.protein_g + ' g';
-            document.getElementById('mCarb').innerText = d.macros_per_serving.carbs_g + ' g';
-            document.getElementById('mFat').innerText = d.macros_per_serving.fat_g + ' g';
+        async function extract() {
+            const servings = Number(document.getElementById('servSlider').value);
+            const status = document.getElementById('recipeStatus');
+            const button = document.getElementById('updateRecipe');
+            button.disabled = true;
+            status.textContent = 'Calcul en cours…';
+            try {
+                const response = await fetch('/api/scale_recipe', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ servings }),
+                });
+                if (!response.ok) throw new Error('Calcul indisponible');
+                const recipe = await response.json();
+                const rows = recipe.ingredients.map(ingredient => {
+                    const row = document.createElement('div');
+                    const name = document.createElement('span');
+                    const amount = document.createElement('strong');
+                    row.className = 'ing-row';
+                    name.textContent = ingredient.name;
+                    amount.textContent = ingredient.amount + ' ' + ingredient.unit;
+                    row.append(name, amount);
+                    return row;
+                });
+                const macros = recipe.macros_per_serving;
+                document.getElementById('recipeTitle').textContent = recipe.title + ' (' + recipe.servings + ' pers.)';
+                document.getElementById('ingList').replaceChildren(...rows);
+                document.getElementById('mKcal').textContent = macros.kcal + ' kcal';
+                document.getElementById('mProt').textContent = macros.protein_g + ' g';
+                document.getElementById('mCarb').textContent = macros.carbs_g + ' g';
+                document.getElementById('mFat').textContent = macros.fat_g + ' g';
+                status.textContent = 'Quantités mises à jour.';
+            } catch {
+                status.textContent = 'Impossible de mettre à jour les quantités.';
+            } finally {
+                button.disabled = false;
+            }
         }
 
-        function extract() { scale(document.getElementById('servSlider').value); }
-        window.onload = () => scale(4);
+        window.onload = extract;
     </script>
 </body>
 </html>
